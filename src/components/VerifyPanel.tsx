@@ -114,7 +114,7 @@ export default function VerifyPanel({ trusted, incoming }: Props) {
       <div className="card">
         <div className="row wrap">
           <input type="file" accept="image/*" onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} aria-label="検証する画像を選ぶ" />
-          <span className="muted">②で作った画像は「③の検証に送る」で渡せます。他の人から受け取った PNG もここで確認できます。</span>
+          <span className="muted">①で作った画像は「②の検証に送る」で渡せます。他の人から受け取った PNG もここで確認できます。</span>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
       </div>

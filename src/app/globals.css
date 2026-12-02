@@ -79,3 +79,6 @@ progress { width: 160px; }
 details summary { cursor: pointer; }
 .prose ul, .prose ol { padding-left: 22px; } .prose li { margin: 4px 0; }
 footer { margin-top: 32px; text-align: center; }
+
+.keys-details { margin: 24px 0; }
+.keys-details > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }

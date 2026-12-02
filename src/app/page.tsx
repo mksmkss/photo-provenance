@@ -48,17 +48,22 @@ export default function Page() {
         {!secure && <p className="err" role="alert">このページは https または localhost で開いてください(暗号機能が使えません)。</p>}
       </header>
 
-      <section aria-labelledby="h1"><h2 id="h1"><span className="n">①</span>鍵</h2>
-        {ready && <KeysPanel keys={keys} trusted={trustedList} onCreate={onCreate} onDelete={onDelete} onAddTrusted={onAdd} onRemoveTrusted={onRemove} />}
-      </section>
-
-      <section aria-labelledby="h2"><h2 id="h2"><span className="n">②</span>署名して埋め込む(撮影する側)</h2>
+      <section aria-labelledby="h2"><h2 id="h2"><span className="n">①</span>署名して埋め込む(撮影する側)</h2>
         <EmbedPanel keys={keys} onSendToVerify={(img, name) => { setIncoming({ img, name, seq: Date.now() }); document.getElementById("h3")?.scrollIntoView({ behavior: "smooth" }); }} />
       </section>
 
-      <section aria-labelledby="h3"><h2 id="h3"><span className="n">③</span>検証する(受け取る側)</h2>
+      <section aria-labelledby="h3"><h2 id="h3"><span className="n">②</span>検証する(受け取る側)</h2>
         <VerifyPanel trusted={trusted} incoming={incoming} />
       </section>
+
+      <details className="keys-details" id="keys">
+        <summary>鍵の設定(ふだんは触らなくてOK)</summary>
+        <p className="muted">
+          鍵はこのブラウザで自動的に作られ、署名に自動で使われます。他の人に検証してもらいたいときは「公開鍵をコピー」して渡し、
+          他の人の写真を検証したいときは、その人の公開鍵を登録します。
+        </p>
+        {ready && <KeysPanel keys={keys} trusted={trustedList} onCreate={onCreate} onDelete={onDelete} onAddTrusted={onAdd} onRemoveTrusted={onRemove} />}
+      </details>
 
       <section aria-labelledby="h4">
         <h2 id="h4">しくみと限界</h2>

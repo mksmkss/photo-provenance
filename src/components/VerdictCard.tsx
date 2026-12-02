@@ -17,7 +17,7 @@ const TEXT: Record<VerifyResult["verdict"], { icon: string; title: string; cls: 
   },
   "unknown-key": {
     icon: "❓", cls: "warn", title: "署名はありますが、署名者の公開鍵が登録されていません",
-    body: (r) => `この署名の鍵ID は ${r.keyId} です。信頼できる持ち主の公開鍵を①の「信頼する公開鍵」に登録すると、署名が本物か確かめられます。`,
+    body: (r) => `この署名の鍵ID は ${r.keyId} です。信頼できる持ち主の公開鍵をページ下の「鍵の設定」にある「信頼する公開鍵」に登録すると、署名が本物か確かめられます。`,
   },
   unsigned: {
     icon: "➖", cls: "none", title: "署名が見つかりません",

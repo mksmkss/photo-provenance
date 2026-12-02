@@ -70,7 +70,7 @@ export default function EmbedPanel({ keys, onSendToVerify }: Props) {
         <div className="controls">
           <label>署名に使う鍵
             <select value={key?.id ?? ""} onChange={(e) => setKeyId(e.target.value)} disabled={keys.length === 0}>
-              {keys.length === 0 && <option value="">(鍵がありません。①で作ってください)</option>}
+              {keys.length === 0 && <option value="">(鍵がありません。下の「鍵の設定」で作ってください)</option>}
               {keys.map((k) => <option key={k.id} value={k.id}>{k.name} ({k.id})</option>)}
             </select>
           </label>
@@ -113,7 +113,7 @@ export default function EmbedPanel({ keys, onSendToVerify }: Props) {
               </dl>
               <div className="row wrap">
                 <button type="button" className="primary" onClick={async () => download(await canvasToPng(rgbaToCanvas(res.enc)), saveName)}>PNGで保存</button>
-                <button type="button" onClick={() => onSendToVerify(res.enc, saveName)}>この画像を③の検証に送る</button>
+                <button type="button" onClick={() => onSendToVerify(res.enc, saveName)}>この画像を②の検証に送る</button>
               </div>
               <p className="muted">
                 保存しなくても、上のビューアで拡大して確認できます。配布するときは<b>PNG</b>で。JPEGへの再保存・SNS投稿・リサイズ・トリミングをすると、署名が読めなくなることがあります。

@@ -32,16 +32,19 @@ export default function ZoomViewer(p: Props) {
   const t = useRef<T>({ s: 1, tx: 0, ty: 0 });
   const size = useRef({ w: 0, h: 0, dpr: 1 });
   const [active, setActive] = useState(p.layers[0]?.id ?? "");
-  const [mode, setMode] = useState<"single" | "slider">("single");
+  const [mode, setMode] = useState<"single" | "side">("single");
   const [cmpB, setCmpB] = useState("");
-  const [split, setSplit] = useState(0.5);
   const [hud, setHud] = useState({ s: 1 });
   const sel = useRef<Rect | null>(null);
   const raf = useRef(0);
   const props = useRef(p);
   props.current = p;
-  const state = useRef({ active, mode, cmpB, split });
-  state.current = { active, mode, cmpB, split };
+  // 右側は、左側と違う画像でなければならない(同じ・存在しない場合は、別の最初の画像にする)
+  const rightId = (p.layers.find((l) => l.id === cmpB && l.id !== active) ?? p.layers.find((l) => l.id !== active))?.id ?? "";
+  const state = useRef({ active, mode, cmpB: rightId });
+  state.current = { active, mode, cmpB: rightId };
+  // 1枚ぶんの表示幅(横並びのときは半分)
+  const paneW = () => (state.current.mode === "side" ? size.current.w / 2 : size.current.w);
 
   // レイヤー構成が変わったら、存在しない選択を直す
   useEffect(() => {
@@ -61,40 +64,41 @@ export default function ZoomViewer(p: Props) {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = "#1b1d21";
     ctx.fillRect(0, 0, c.width, c.height);
-    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * tx, dpr * ty);
     ctx.imageSmoothingEnabled = s < 1.5;
     ctx.imageSmoothingQuality = "high";
     const la = pr.layers.find((l) => l.id === st.active) ?? pr.layers[0];
     const lb = pr.layers.find((l) => l.id === st.cmpB);
-    if (la) {
-      if (st.mode === "slider" && lb && lb !== la) {
-        const sx = st.split * w; // 画面 px
-        const ix = (sx - tx) / s; // 画像座標
-        ctx.save();
-        ctx.beginPath(); ctx.rect(0, 0, Math.max(0, Math.min(pr.width, ix)), pr.height); ctx.clip();
-        ctx.drawImage(la.source, 0, 0, pr.width, pr.height);
-        ctx.restore();
-        ctx.save();
-        ctx.beginPath(); ctx.rect(Math.max(0, Math.min(pr.width, ix)), 0, pr.width, pr.height); ctx.clip();
-        ctx.drawImage(lb.source, 0, 0, pr.width, pr.height);
-        ctx.restore();
-      } else ctx.drawImage(la.source, 0, 0, pr.width, pr.height);
-    }
-    pr.overlay?.(ctx, s);
-    if (sel.current) {
-      const r = sel.current;
-      ctx.lineWidth = 2 / s;
-      ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(255,212,0,.18)";
-      ctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-      ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
-    }
-    if (st.mode === "slider" && lb && lb !== la) {
+    const side = st.mode === "side" && !!lb && lb !== la;
+    const panes = side ? [la, lb!] : [la];
+    const pw = side ? w / 2 : w;
+    panes.forEach((layer, i) => {
+      const ox = i * pw;
+      ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const x = st.split * w;
-      ctx.fillStyle = "#fff"; ctx.fillRect(x - 1, 0, 2, h);
-      ctx.beginPath(); ctx.arc(x, h / 2, 14, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#222"; ctx.font = "bold 14px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText("↔", x, h / 2 + 1);
+      ctx.beginPath(); ctx.rect(ox, 0, pw, h); ctx.clip();
+      ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (tx + ox), dpr * ty);
+      if (layer) ctx.drawImage(layer.source, 0, 0, pr.width, pr.height);
+      pr.overlay?.(ctx, s);
+      if (sel.current) {
+        const r = sel.current;
+        ctx.lineWidth = 2 / s;
+        ctx.strokeStyle = "#ffd400"; ctx.fillStyle = "rgba(255,212,0,.18)";
+        ctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+        ctx.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      }
+      ctx.restore();
+      if (side) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.font = "bold 13px system-ui"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        const label = layer?.label ?? "";
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(ox + 8, 8, tw + 12, 22);
+        ctx.fillStyle = "#fff"; ctx.fillText(label, ox + 14, 12);
+      }
+    });
+    if (side) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = "#fff"; ctx.fillRect(pw - 1, 0, 2, h);
     }
   }, []);
 
@@ -103,7 +107,7 @@ export default function ZoomViewer(p: Props) {
   }, [draw]);
 
   const fit = useCallback(() => {
-    const { w, h } = size.current;
+    const { h } = size.current, w = paneW();
     if (!w || !h) return;
     const s = Math.min(w / props.current.width, h / props.current.height);
     t.current = { s, tx: (w - props.current.width * s) / 2, ty: (h - props.current.height * s) / 2 };
@@ -113,7 +117,7 @@ export default function ZoomViewer(p: Props) {
 
   const zoomAt = useCallback((px: number, py: number, ns: number) => {
     const { s, tx, ty } = t.current;
-    const minS = Math.min(size.current.w / props.current.width, size.current.h / props.current.height) * 0.5;
+    const minS = Math.min(paneW() / props.current.width, size.current.h / props.current.height) * 0.5;
     ns = Math.max(minS, Math.min(MAX_SCALE, ns));
     t.current = { s: ns, tx: px - ((px - tx) / s) * ns, ty: py - ((py - ty) / s) * ns };
     setHud({ s: ns });
@@ -122,7 +126,7 @@ export default function ZoomViewer(p: Props) {
 
   useImperativeHandle(p.handleRef, () => ({
     fit,
-    zoomTo: (sc) => zoomAt(size.current.w / 2, size.current.h / 2, sc),
+    zoomTo: (sc) => zoomAt(paneW() / 2, size.current.h / 2, sc),
   }), [fit, zoomAt]);
 
   // サイズ監視
@@ -141,17 +145,19 @@ export default function ZoomViewer(p: Props) {
 
   // 画像寸法が変わったらフィット
   useEffect(() => { fit(); }, [p.width, p.height, fit]);
-  useEffect(() => { redraw(); }, [p.layers, p.overlayKey, active, mode, cmpB, split, redraw]);
+  useEffect(() => { fit(); }, [mode, fit]);
+  useEffect(() => { redraw(); }, [p.layers, p.overlayKey, active, mode, rightId, redraw]);
 
   // ポインタ操作
   useEffect(() => {
     const c = cv.current!;
     const ptrs = new Map<number, { x: number; y: number }>();
-    let drag: null | { kind: "pan" | "select" | "split"; lx: number; ly: number; x0?: number; y0?: number } = null;
+    let drag: null | { kind: "pan" | "select"; lx: number; ly: number; x0?: number; y0?: number } = null;
     let pinch = 0;
     const local = (e: PointerEvent | WheelEvent) => {
       const r = c.getBoundingClientRect();
-      return { x: e.clientX - r.left, y: e.clientY - r.top };
+      const x = e.clientX - r.left, pw = paneW();
+      return { x: x >= pw && state.current.mode === "side" ? x - pw : x, y: e.clientY - r.top };
     };
     const toImg = (x: number, y: number) => ({ x: (x - t.current.tx) / t.current.s, y: (y - t.current.ty) / t.current.s });
 
@@ -163,10 +169,7 @@ export default function ZoomViewer(p: Props) {
         const [a, b] = [...ptrs.values()];
         pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return;
       }
-      const st = state.current;
-      if (st.mode === "slider" && Math.abs(pt.x - st.split * size.current.w) < 18) {
-        drag = { kind: "split", lx: pt.x, ly: pt.y };
-      } else if (props.current.selectable && e.button === 0 && !e.shiftKey) {
+      if (props.current.selectable && e.button === 0 && !e.shiftKey) {
         const i = toImg(pt.x, pt.y);
         drag = { kind: "select", lx: pt.x, ly: pt.y, x0: i.x, y0: i.y };
         sel.current = { x0: i.x, y0: i.y, x1: i.x, y1: i.y };
@@ -190,8 +193,6 @@ export default function ZoomViewer(p: Props) {
       if (!drag) return;
       if (drag.kind === "pan") {
         t.current.tx += pt.x - drag.lx; t.current.ty += pt.y - drag.ly; redraw();
-      } else if (drag.kind === "split") {
-        setSplit(Math.max(0.02, Math.min(0.98, pt.x / size.current.w)));
       } else {
         const i = toImg(pt.x, pt.y);
         sel.current = { x0: Math.min(drag.x0!, i.x), y0: Math.min(drag.y0!, i.y), x1: Math.max(drag.x0!, i.x), y1: Math.max(drag.y0!, i.y) };
@@ -216,7 +217,8 @@ export default function ZoomViewer(p: Props) {
     };
     const dbl = (e: MouseEvent) => {
       const r = c.getBoundingClientRect();
-      const x = e.clientX - r.left, y = e.clientY - r.top;
+      const raw = e.clientX - r.left, pw = paneW();
+      const x = state.current.mode === "side" && raw >= pw ? raw - pw : raw, y = e.clientY - r.top;
       zoomAt(x, y, t.current.s < 3 ? 4 : 1);
     };
     const leave = () => props.current.onHover?.(null);
@@ -232,7 +234,7 @@ export default function ZoomViewer(p: Props) {
     };
   }, [zoomAt, redraw]);
 
-  const zoomBtn = (f: number) => zoomAt(size.current.w / 2, size.current.h / 2, t.current.s * f);
+  const zoomBtn = (f: number) => zoomAt(paneW() / 2, size.current.h / 2, t.current.s * f);
 
   return (
     <div className="viewer">
@@ -244,14 +246,14 @@ export default function ZoomViewer(p: Props) {
         </div>
         {p.layers.length > 1 && (
           <label className="check">
-            <input type="checkbox" checked={mode === "slider"} onChange={(e) => setMode(e.target.checked ? "slider" : "single")} />
-            左右比較
+            <input type="checkbox" checked={mode === "side"} onChange={(e) => setMode(e.target.checked ? "side" : "single")} />
+            横並び比較
           </label>
         )}
-        {mode === "slider" && (
+        {mode === "side" && (
           <label className="check">
             右側:
-            <select value={cmpB} onChange={(e) => setCmpB(e.target.value)}>
+            <select value={rightId} onChange={(e) => setCmpB(e.target.value)}>
               {p.layers.filter((l) => l.id !== active).map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
           </label>
@@ -261,15 +263,15 @@ export default function ZoomViewer(p: Props) {
           <button type="button" onClick={() => zoomBtn(1 / 1.5)} aria-label="縮小">−</button>
           <span className="zoomval" aria-live="polite">{Math.round(hud.s * 100)}%</span>
           <button type="button" onClick={() => zoomBtn(1.5)} aria-label="拡大">＋</button>
-          <button type="button" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 1)}>100%</button>
-          <button type="button" onClick={() => zoomAt(size.current.w / 2, size.current.h / 2, 4)}>400%</button>
+          <button type="button" onClick={() => zoomAt(paneW() / 2, size.current.h / 2, 1)}>100%</button>
+          <button type="button" onClick={() => zoomAt(paneW() / 2, size.current.h / 2, 4)}>400%</button>
           <button type="button" onClick={fit}>全体</button>
         </div>
       </div>
       <div className="viewer-stage" ref={wrap} style={{ height: p.height_px ?? 460 }}>
         <canvas ref={cv} style={{ width: "100%", height: "100%", touchAction: "none", cursor: p.selectable ? "crosshair" : "grab" }} />
       </div>
-      <p className="hint">ホイール/ピンチで拡大縮小、ドラッグで移動、ダブルクリックで 400% ⇄ 100%。{p.selectable ? "範囲選択モード中: ドラッグで範囲を選び、Shift+ドラッグで移動。" : ""}</p>
+      <p className="hint">ホイール/ピンチで拡大縮小、ドラッグで移動(横並びのときは左右が連動)、ダブルクリックで 400% ⇄ 100%。{p.selectable ? "範囲選択モード中: ドラッグで範囲を選び、Shift+ドラッグで移動。" : ""}</p>
     </div>
   );
 }

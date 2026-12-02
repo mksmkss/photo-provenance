@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画像ハッシュ埋め込みツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout: 1カラムの作業ページ。手順ごとのカード(①埋め込み → ②検証)。色は4トークン+状態色 */
+:root{
+  --bg:#f4f6f8; --surface:#ffffff; --ink:#16202c; --muted:#5a6675; --line:#d8dee6;
+  --accent:#1d6f8c; --accent-ink:#ffffff; --ok:#237a52; --warn:#b36b00; --bad:#c13b25;
+  --soft:#eaf1f5;
+  --font:"Noto Sans JP","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11161c; --surface:#1a212a; --ink:#e7edf3; --muted:#9aa7b6; --line:#2c3643;
+    --accent:#5db4d3; --accent-ink:#0c1117; --ok:#5cc690; --warn:#e3a448; --bad:#ee7b66;
+    --soft:#202a35; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11161c; --surface:#1a212a; --ink:#e7edf3; --muted:#9aa7b6; --line:#2c3643;
+  --accent:#5db4d3; --accent-ink:#0c1117; --ok:#5cc690; --warn:#e3a448; --bad:#ee7b66;
+  --soft:#202a35; color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.7;
+  -webkit-text-size-adjust:100%}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;line-height:1.35;margin:4px 0 6px;text-wrap:balance}
+.lead{margin:0 0 18px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 16px}
+.card h2{font-size:17px;margin:0 0 4px;display:flex;gap:8px;align-items:baseline}
+.card h2 .n{font-variant-numeric:tabular-nums;color:var(--accent)}
+.sub{margin:0 0 12px;color:var(--muted);font-size:13.5px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 14px;margin:0 0 14px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field.wide{grid-column:1/-1}
+.field>label,.field>.lab{font-size:12.5px;color:var(--muted)}
+input[type=text],select{width:100%;font:inherit;font-size:14px;padding:7px 9px;border:1px solid var(--line);
+  border-radius:7px;background:var(--bg);color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.val{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:500}
+button,.btn{font:inherit;font-size:14px;padding:8px 14px;border-radius:7px;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,.btn:focus-visible,input:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fig{margin:0;min-width:0}
+.fig figcaption{font-size:12.5px;color:var(--muted);margin:0 0 4px}
+canvas{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#888}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0 0}
+.stat{background:var(--soft);border-radius:8px;padding:8px 10px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-size:16px;font-weight:500;font-variant-numeric:tabular-nums}
+.check{display:flex;gap:7px;align-items:center;font-size:13.5px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:7px 10px;background:var(--surface);white-space:nowrap}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.verdict{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:8px;margin:0 0 12px;
+  border:1px solid var(--line);background:var(--soft)}
+.verdict .dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:7px;background:var(--muted)}
+.verdict.ok{border-color:var(--ok)} .verdict.ok .dot{background:var(--ok)}
+.verdict.warn{border-color:var(--warn)} .verdict.warn .dot{background:var(--warn)}
+.verdict.bad{border-color:var(--bad)} .verdict.bad .dot{background:var(--bad)}
+.verdict b{display:block}
+.verdict span{color:var(--muted);font-size:13.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin:8px 0 0;align-items:center}
+.bar{width:90px;height:10px;border-radius:5px;background:linear-gradient(90deg,rgba(193,59,37,0),rgba(193,59,37,.85));border:1px solid var(--line)}
+.hatch{width:14px;height:14px;border:1px solid var(--line);background:repeating-linear-gradient(45deg,#888 0 2px,transparent 2px 5px)}
+.hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+details{margin:12px 0 0}
+details summary{cursor:pointer;color:var(--accent);font-size:13.5px}
+details img{max-width:100%;height:auto;margin-top:8px;border-radius:6px;border:1px solid var(--line)}
+.limits ul{margin:6px 0 0;padding-left:1.3em}
+.limits li{margin:3px 0;font-size:13.5px}
+.status{font-size:13px;color:var(--muted);min-height:1.5em}
+@media (max-width:520px){ .wrap{padding-top:14px} h1{font-size:20px} }
+@media (prefers-reduced-motion:no-preference){ button{transition:background-color .15s} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>画像ハッシュ埋め込みツール</h1>
+  <p class="lead">画像を選ぶと、ブロックごとの指紋(ハッシュ)を見えないノイズで埋め込みます。検証すると、改変された位置が分かります。処理はすべてこのページの中で行います。</p>
+
+  <section class="card" aria-labelledby="h-enc">
+    <h2 id="h-enc"><span class="n">①</span>埋め込み</h2>
+    <p class="sub">各ブロックの指紋16bitと同期ビット8bitを、鍵で決まる乱数パターンとして画素に加えます。</p>
+    <div class="controls">
+      <div class="field">
+        <span class="lab">画像</span>
+        <div class="row">
+          <label class="btn" for="fileEnc" tabindex="0" id="fileEncBtn">画像を選ぶ</label>
+          <input type="file" id="fileEnc" accept="image/*">
+          <button type="button" id="sampleBtn">サンプル</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="key">鍵(パスフレーズ)</label>
+        <input type="text" id="key" value="demo-key" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="bs">ブロックサイズ</label>
+        <select id="bs">
+          <option value="16">16px(細かい)</option>
+          <option value="32" selected>32px(標準)</option>
+          <option value="64">64px(粗い)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="alpha">強度 <span class="val" id="alphaV">1.0</span></label>
+        <input type="range" id="alpha" min="0.5" max="2" step="0.1" value="1">
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <button type="button" class="primary" id="encBtn">この設定で埋め込む</button>
+      <button type="button" id="saveBtn">PNGを保存</button>
+      <span class="status" id="encStatus" role="status"></span>
+    </div>
+
+    <div class="pair">
+      <figure class="fig"><figcaption>元の画像</figcaption><canvas id="cOrig" aria-label="元の画像"></canvas></figure>
+      <figure class="fig"><figcaption>埋め込み後</figcaption><canvas id="cEnc" aria-label="埋め込み後の画像"></canvas></figure>
+    </div>
+    <div style="margin-top:10px">
+      <label class="check"><input type="checkbox" id="showDiff" checked>差分を表示する(40倍に強調)</label>
+      <figure class="fig" id="diffFig" style="margin-top:8px"><canvas id="cDiff" aria-label="差分(40倍)"></canvas></figure>
+    </div>
+    <div class="stats" id="encStats"></div>
+    <details id="imgDetails">
+      <summary>保存できないとき:画像として開く(長押しで保存)</summary>
+      <img id="outImg" alt="埋め込み後のPNG画像">
+    </details>
+  </section>
+
+  <section class="card" aria-labelledby="h-ver">
+    <h2 id="h-ver"><span class="n">②</span>検証</h2>
+    <p class="sub">埋め込み後の画像に疑似的な編集を加え、改変された位置を調べます。外部で編集した画像(PNG推奨)も読み込めます。</p>
+
+    <div class="controls">
+      <div class="field">
+        <span class="lab">検証する画像</span>
+        <div class="row">
+          <button type="button" id="useEnc">埋め込み後の画像</button>
+          <label class="btn" for="fileVer" tabindex="0" id="fileVerBtn">ファイルを読み込む</label>
+          <input type="file" id="fileVer" accept="image/*">
+        </div>
+      </div>
+      <div class="field">
+        <label for="vkey">検証に使う鍵</label>
+        <input type="text" id="vkey" value="demo-key" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="vbs">ブロックサイズ</label>
+        <select id="vbs">
+          <option value="16">16px</option>
+          <option value="32" selected>32px</option>
+          <option value="64">64px</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="thr">判定しきい値 <span class="val" id="thrV">0.25</span></label>
+        <input type="range" id="thr" min="0.1" max="0.5" step="0.01" value="0.25">
+      </div>
+    </div>
+
+    <div class="verdict" id="verdict" role="status"><span class="dot"></span><div><b>検証中…</b></div></div>
+
+    <figure class="fig">
+      <canvas id="cVer" aria-label="検証結果。改変の疑いがあるブロックを赤で表示"></canvas>
+    </figure>
+    <div class="legend">
+      <span class="row" style="gap:6px"><span class="bar"></span>ブロックの不一致率(低 → 高)</span>
+      <span class="row" style="gap:6px"><span class="hatch"></span>判定不能(白飛び・黒つぶれ)</span>
+      <label class="check"><input type="checkbox" id="showGrid">格子を表示</label>
+    </div>
+
+    <h2 style="font-size:15px;margin:18px 0 8px">疑似編集</h2>
+    <div class="controls">
+      <div class="field wide">
+        <span class="lab">部分編集の種類</span>
+        <div class="seg" role="group" aria-label="部分編集の種類">
+          <button type="button" data-edit="fill" aria-pressed="true">塗りつぶし</button>
+          <button type="button" data-edit="blur" aria-pressed="false">ぼかし</button>
+          <button type="button" data-edit="copy" aria-pressed="false">コピー貼付</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lab">適用のしかた</span>
+        <div class="row">
+          <button type="button" id="randEdit">ランダムな位置に適用</button>
+        </div>
+        <label class="check" style="margin-top:4px"><input type="checkbox" id="dragMode">画像上のドラッグで範囲を指定</label>
+      </div>
+      <div class="field">
+        <label for="jpg">JPEG再圧縮</label>
+        <select id="jpg">
+          <option value="0" selected>しない</option>
+          <option value="95">品質95</option>
+          <option value="85">品質85</option>
+          <option value="70">品質70</option>
+        </select>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="field">
+        <label for="br">明るさ <span class="val" id="brV">0</span></label>
+        <input type="range" id="br" min="-60" max="60" step="1" value="0">
+      </div>
+      <div class="field">
+        <label for="ct">コントラスト <span class="val" id="ctV">1.00</span></label>
+        <input type="range" id="ct" min="0.6" max="1.6" step="0.02" value="1">
+      </div>
+      <div class="field">
+        <label for="sat">彩度 <span class="val" id="satV">1.00</span></label>
+        <input type="range" id="sat" min="0" max="2" step="0.02" value="1">
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="resetEdit">編集をすべて戻す</button>
+      <span class="hint" id="editHint">色調補正とJPEG再圧縮は許容され、部分編集は検出されます。</span>
+    </div>
+  </section>
+
+  <section class="card limits" aria-labelledby="h-lim">
+    <h2 id="h-lim" style="font-size:15px">このツールの範囲と限界</h2>
+    <ul>
+      <li>署名ではなく、鍵つきの透かしです。鍵を知っている人は、改変後に埋め込み直せます。実運用では、カメラ内の署名と組み合わせます。</li>
+      <li>リサイズやトリミングで格子がずれると、全面が不一致になります。</li>
+      <li>JPEG再圧縮は、合成画像での測定で品質85程度まで耐え、品質70では一部のブロックで誤検出が出ました(強度を上げると減ります)。実写での耐性は未検証です。</li>
+      <li>ブロックの4分の1に満たない小さな改変は検出しにくくなります。しきい値を下げると拾えますが、誤検出が増えます。</li>
+      <li>埋め込み時に、長辺が1280pxを超える画像は縮小します。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+/* ===== core: ブロック単位ハッシュ+同期ビットの埋め込み・検証 ===== */
+const NH = 16, NP = 8, NK = NH + NP;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function strHash(s){let h=2166136261>>>0;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h>>>0;}
+function mixSeed(kh,bx,by,k){let h=(kh^Math.imul(bx+1,0x9E3779B1)^Math.imul(by+1,0x85EBCA77)^Math.imul(k+1,0xC2B2AE3D))>>>0;h^=h>>>15;h=Math.imul(h,0x2C1B3C6D)>>>0;h^=h>>>12;return h>>>0;}
+function makePattern(kh,bx,by,k,B){const rng=mulberry32(mixSeed(kh,bx,by,k)),p=new Int8Array(B*B);for(let i=0;i<p.length;i++)p[i]=rng()<0.5?-1:1;return p;}
+function lumaOf(d,w,h){const L=new Float32Array(w*h);for(let i=0,j=0;i<L.length;i++,j+=4)L[i]=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2];return L;}
+function blockHash(L,w,bx,by,B){
+  const sb=B/4,bits=new Uint8Array(NH),margin=new Float32Array(NH),means=new Float32Array(NH);let sum=0;
+  for(let sy=0;sy<4;sy++)for(let sx=0;sx<4;sx++){let s=0;
+    for(let y=0;y<sb;y++){const o=(by*B+sy*sb+y)*w+bx*B+sx*sb;for(let x=0;x<sb;x++)s+=L[o+x];}
+    const m=s/(sb*sb);means[sy*4+sx]=m;sum+=m;}
+  const bm=sum/NH;
+  for(let i=0;i<NH;i++){bits[i]=means[i]>bm?1:0;margin[i]=Math.abs(means[i]-bm);}
+  return {bits,margin};
+}
+function embedImage(src,w,h,key,B,alpha){
+  const nbx=Math.floor(w/B),nby=Math.floor(h/B),kh=strHash(key);
+  const L=lumaOf(src,w,h),out=new Uint8ClampedArray(src),delta=new Float32Array(B*B);
+  for(let by=0;by<nby;by++)for(let bx=0;bx<nbx;bx++){
+    const hb=blockHash(L,w,bx,by,B).bits;delta.fill(0);
+    for(let k=0;k<NK;k++){const s=k<NH?(hb[k]?1:-1):1,p=makePattern(kh,bx,by,k,B);for(let i=0;i<p.length;i++)delta[i]+=s*p[i];}
+    for(let y=0;y<B;y++)for(let x=0;x<B;x++){const d=alpha*delta[y*B+x],idx=((by*B+y)*w+bx*B+x)*4;
+      out[idx]=src[idx]+d;out[idx+1]=src[idx+1]+d;out[idx+2]=src[idx+2]+d;}
+  }
+  return out;
+}
+function boxBlurLuma(L,w,h,R){
+  const W1=w+1,I=new Float64Array(W1*(h+1));
+  for(let y=0;y<h;y++){let row=0;for(let x=0;x<w;x++){row+=L[y*w+x];I[(y+1)*W1+x+1]=I[y*W1+x+1]+row;}}
+  const out=new Float32Array(w*h);
+  for(let y=0;y<h;y++){const y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
+    for(let x=0;x<w;x++){const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1);
+      out[y*w+x]=(I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0])/((y1-y0)*(x1-x0));}}
+  return out;
+}
+function verifyImage(d,w,h,key,B,tau){
+  const nbx=Math.floor(w/B),nby=Math.floor(h/B),kh=strHash(key);
+  const L=lumaOf(d,w,h),bl=boxBlurLuma(L,w,h,2),res=new Float32Array(L.length);
+  for(let i=0;i<res.length;i++)res[i]=L[i]-bl[i];
+  const score=new Float32Array(nbx*nby),na=new Uint8Array(nbx*nby);
+  for(let by=0;by<nby;by++)for(let bx=0;bx<nbx;bx++){
+    const bi=by*nbx+bx;let sat=0;
+    for(let y=0;y<B;y++)for(let x=0;x<B;x++){const j=((by*B+y)*w+bx*B+x)*4;
+      const mx=Math.max(d[j],d[j+1],d[j+2]),mn=Math.min(d[j],d[j+1],d[j+2]);if(mx>=254||mn<=1)sat++;}
+    if(sat/(B*B)>0.4){na[bi]=1;continue;}
+    const hb=blockHash(L,w,bx,by,B);let n=0,m=0;
+    for(let k=0;k<NK;k++){
+      if(k<NH&&hb.margin[k]<tau)continue;
+      const p=makePattern(kh,bx,by,k,B);let c=0;
+      for(let y=0;y<B;y++){const o=(by*B+y)*w+bx*B,po=y*B;for(let x=0;x<B;x++)c+=res[o+x]*p[po+x];}
+      const bit=c>0?1:0,exp=k<NH?hb.bits[k]:1;n++;if(bit!==exp)m++;
+    }
+    score[bi]=n?m/n:0;
+  }
+  return {nbx,nby,B,w,h,score,na};
+}
+function psnrOf(a,b){let s=0,n=0;for(let i=0;i<a.length;i+=4)for(let c=0;c<3;c++){const e=a[i+c]-b[i+c];s+=e*e;n++;}return s===0?Infinity:10*Math.log10(65025/(s/n));}
+
+/* ===== UI ===== */
+const $=id=>document.getElementById(id);
+const TAU=1.5, MAXSIDE=1280;
+let orig=null, enc=null, base=null, edited=null, res=null, lastView=null;
+let editType='fill', runToken=0, dragStart=null, dragNow=null, verTimer=null, encBlob=null;
+
+function setStatus(el,t){el.textContent=t||'';}
+const tick=()=>new Promise(r=>setTimeout(r,0));
+
+/* サンプル画像(合成の風景。毎回同じ) */
+function makeSample(){
+  const w=640,h=480,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+  let s=1234567;const rnd=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};
+  const sky=g.createLinearGradient(0,0,0,h*.62);sky.addColorStop(0,'#4f8fcf');sky.addColorStop(1,'#d3e8f5');
+  g.fillStyle=sky;g.fillRect(0,0,w,h);
+  const sun=g.createRadialGradient(500,92,4,500,92,40);sun.addColorStop(0,'#fffbe6');sun.addColorStop(1,'rgba(255,240,180,0)');
+  g.fillStyle=sun;g.beginPath();g.arc(500,92,40,0,7);g.fill();
+  g.fillStyle='#fff6d6';g.beginPath();g.arc(500,92,17,0,7);g.fill();
+  for(let i=0;i<5;i++){const cx=60+i*120+rnd()*40,cy=60+rnd()*60;g.fillStyle='rgba(255,255,255,.75)';
+    for(let j=0;j<5;j++){g.beginPath();g.ellipse(cx+j*16-30,cy+(j%2)*5,24,11,0,0,7);g.fill();}}
+  g.fillStyle='#6d7f97';g.beginPath();g.moveTo(0,300);g.lineTo(90,205);g.lineTo(170,270);g.lineTo(280,170);g.lineTo(390,285);g.lineTo(470,225);g.lineTo(560,290);g.lineTo(640,235);g.lineTo(640,330);g.lineTo(0,330);g.fill();
+  g.fillStyle='#8c9bb0';g.beginPath();g.moveTo(280,170);g.lineTo(310,208);g.lineTo(290,222);g.lineTo(262,200);g.fill();
+  const hill=g.createLinearGradient(0,290,0,360);hill.addColorStop(0,'#5a9650');hill.addColorStop(1,'#3c7a3d');
+  g.fillStyle=hill;g.beginPath();g.moveTo(0,330);g.bezierCurveTo(120,285,260,300,360,325);g.bezierCurveTo(470,345,560,300,640,318);g.lineTo(640,372);g.lineTo(0,372);g.fill();
+  const lake=g.createLinearGradient(0,360,0,h);lake.addColorStop(0,'#4f8bb0');lake.addColorStop(1,'#2c5d7a');
+  g.fillStyle=lake;g.fillRect(0,360,w,h-360);
+  g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1.5;
+  for(let i=0;i<46;i++){const y=368+rnd()*104,x=rnd()*w,l=14+rnd()*50;g.beginPath();g.moveTo(x,y);g.lineTo(x+l,y);g.stroke();}
+  g.fillStyle='#e8dcc4';g.fillRect(110,290,86,56);
+  g.fillStyle='#a8432f';g.beginPath();g.moveTo(100,292);g.lineTo(153,252);g.lineTo(206,292);g.fill();
+  g.fillStyle='#5b4636';g.fillRect(143,312,20,34);
+  g.fillStyle='#8fb8d4';g.fillRect(120,303,16,14);g.fillRect(170,303,16,14);
+  for(const [tx,ty,r] of [[60,318,26],[96,328,20],[250,320,24],[560,318,28],[600,330,20]]){
+    g.fillStyle='#4a3524';g.fillRect(tx-3,ty,6,28);g.fillStyle='#2f6b34';g.beginPath();g.arc(tx,ty,r,0,7);g.fill();
+    g.fillStyle='#3d8043';g.beginPath();g.arc(tx-r*.3,ty-r*.3,r*.55,0,7);g.fill();}
+  const img=g.getImageData(0,0,w,h),d=img.data;
+  for(let i=0;i<d.length;i+=4){const n=(rnd()+rnd()+rnd()-1.5)*7;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}
+  return {data:new Uint8ClampedArray(d),w,h};
+}
+
+async function loadFile(file,maxSide){
+  const bmp=await createImageBitmap(file);
+  let w=bmp.width,h=bmp.height;
+  if(maxSide&&Math.max(w,h)>maxSide){const k=maxSide/Math.max(w,h);w=Math.round(w*k);h=Math.round(h*k);}
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
+  g.drawImage(bmp,0,0,w,h);
+  const d=g.getImageData(0,0,w,h);
+  return {data:new Uint8ClampedArray(d.data),w,h};
+}
+function drawTo(canvas,img){
+  canvas.width=img.w;canvas.height=img.h;
+  canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(img.data),img.w,img.h),0,0);
+}
+
+/* ----- ① 埋め込み ----- */
+async function doEncode(){
+  if(!orig)return;
+  const key=$('key').value,B=+$('bs').value,alpha=+$('alpha').value;
+  $('encBtn').disabled=true;setStatus($('encStatus'),'埋め込み中…');await tick();
+  const t0=performance.now();
+  const out=embedImage(orig.data,orig.w,orig.h,key,B,alpha);
+  enc={data:out,w:orig.w,h:orig.h};
+  drawTo($('cOrig'),orig);drawTo($('cEnc'),enc);drawDiff();
+  let mx=0;for(let i=0;i<out.length;i+=4)for(let c=0;c<3;c++){const e=Math.abs(out[i+c]-orig.data[i+c]);if(e>mx)mx=e;}
+  const ps=psnrOf(orig.data,out),nbx=Math.floor(orig.w/B),nby=Math.floor(orig.h/B);
+  const st=$('encStats');st.textContent='';
+  const items=[['画像サイズ',orig.w+' × '+orig.h+' px'],['PSNR',ps.toFixed(1)+' dB'],['最大の画素差',mx+' / 255'],
+    ['対象ブロック',nbx+' × '+nby+(orig.w%B||orig.h%B?'(端数は対象外)':'')],['処理時間',Math.round(performance.now()-t0)+' ms']];
+  for(const [k,v] of items){const d=document.createElement('div');d.className='stat';
+    const a=document.createElement('div');a.className='k';a.textContent=k;const b=document.createElement('div');b.className='v';b.textContent=v;
+    d.append(a,b);st.append(d);}
+  // 保存用PNG
+  const c=document.createElement('canvas');c.width=enc.w;c.height=enc.h;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(enc.data),enc.w,enc.h),0,0);
+  encBlob=await new Promise(r=>c.toBlob(r,'image/png'));
+  if($('outImg').dataset.url)URL.revokeObjectURL($('outImg').dataset.url);
+  const url=URL.createObjectURL(encBlob);$('outImg').src=url;$('outImg').dataset.url=url;
+  $('encBtn').disabled=false;setStatus($('encStatus'),'完了');
+  // 検証側へ引き継ぎ
+  $('vkey').value=key;$('vbs').value=String(B);
+  useEncoded();
+}
+function drawDiff(){
+  const f=$('diffFig');f.style.display=$('showDiff').checked?'block':'none';
+  if(!orig||!enc||!$('showDiff').checked)return;
+  const d=new Uint8ClampedArray(orig.data.length);
+  for(let i=0;i<d.length;i+=4){let m=0;for(let c=0;c<3;c++)m=Math.max(m,Math.abs(enc.data[i+c]-orig.data[i+c]));
+    const v=Math.min(255,m*40);d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
+  drawTo($('cDiff'),{data:d,w:orig.w,h:orig.h});
+}
+async function saveEncoded(){
+  if(!encBlob)return;
+  let dl=null;try{dl=(typeof claude!=='undefined')?await claude.use('downloads'):null;}catch(e){dl=null;}
+  if(dl){
+    try{await dl.save({filename:'embedded.png',data:encBlob});setStatus($('encStatus'),'保存しました');return;}
+    catch(e){if(e&&e.code==='declined'){setStatus($('encStatus'),'保存を取りやめました');return;}}
+  }
+  $('imgDetails').open=true;setStatus($('encStatus'),'下の画像を長押し(右クリック)して保存してください');
+  $('imgDetails').scrollIntoView({block:'nearest'});
+}
+
+/* ----- ② 検証 ----- */
+function useEncoded(){
+  if(!enc)return;
+  base={data:new Uint8ClampedArray(enc.data),w:enc.w,h:enc.h};
+  resetEdits(false);scheduleVerify(0);
+}
+function resetEdits(run=true){
+  if(!base)return;
+  edited=new Uint8ClampedArray(base.data);
+  $('br').value=0;$('ct').value=1;$('sat').value=1;$('jpg').value='0';syncVals();
+  if(run)scheduleVerify(0);
+}
+function syncVals(){
+  $('alphaV').textContent=(+$('alpha').value).toFixed(1);
+  $('thrV').textContent=(+$('thr').value).toFixed(2);
+  $('brV').textContent=$('br').value;
+  $('ctV').textContent=(+$('ct').value).toFixed(2);
+  $('satV').textContent=(+$('sat').value).toFixed(2);
+}
+function applyColor(src,br,ct,sat){
+  const o=new Uint8ClampedArray(src);
+  if(br===0&&ct===1&&sat===1)return o;
+  for(let i=0;i<o.length;i+=4){
+    const l=0.299*o[i]+0.587*o[i+1]+0.114*o[i+2];
+    for(let c=0;c<3;c++){let v=l+(o[i+c]-l)*sat;v=(v-128)*ct+128+br;o[i+c]=v;}
+  }
+  return o;
+}
+async function jpegRT(data,w,h,q){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
+  g.putImageData(new ImageData(new Uint8ClampedArray(data),w,h),0,0);
+  const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q/100));
+  const bmp=await createImageBitmap(blob);
+  g.clearRect(0,0,w,h);g.drawImage(bmp,0,0);
+  return new Uint8ClampedArray(g.getImageData(0,0,w,h).data);
+}
+function scheduleVerify(delay){clearTimeout(verTimer);verTimer=setTimeout(runVerify,delay==null?120:delay);}
+async function runVerify(){
+  if(!base)return;
+  const token=++runToken,w=base.w,h=base.h;
+  setVerdict('','検証中…');await tick();
+  let view=applyColor(edited,+$('br').value,+$('ct').value,+$('sat').value);
+  const q=+$('jpg').value;
+  try{if(q)view=await jpegRT(view,w,h,q);}catch(e){}
+  if(token!==runToken)return;
+  lastView={data:view,w,h};
+  const B=+$('vbs').value;
+  res=verifyImage(view,w,h,$('vkey').value,B,TAU);
+  if(token!==runToken)return;
+  render();
+}
+function summary(){
+  if(!res)return null;
+  const thr=+$('thr').value;let flagged=0,valid=0,x0=1e9,y0=1e9,x1=-1,y1=-1;
+  for(let by=0;by<res.nby;by++)for(let bx=0;bx<res.nbx;bx++){const i=by*res.nbx+bx;if(res.na[i])continue;valid++;
+    if(res.score[i]>=thr){flagged++;x0=Math.min(x0,bx);y0=Math.min(y0,by);x1=Math.max(x1,bx);y1=Math.max(y1,by);}}
+  return {flagged,valid,total:res.nbx*res.nby,box:flagged?[x0*res.B,y0*res.B,(x1+1)*res.B,(y1+1)*res.B]:null};
+}
+function setVerdict(cls,title,detail){
+  const v=$('verdict');v.className='verdict'+(cls?' '+cls:'');v.textContent='';
+  const dot=document.createElement('span');dot.className='dot';
+  const box=document.createElement('div');const b=document.createElement('b');b.textContent=title||'';
+  box.append(b);if(title&&detail){const s=document.createElement('span');s.textContent=detail;box.append(s);}
+  v.append(dot,box);
+}
+function render(sel){
+  if(!lastView||!res)return;
+  const cv=$('cVer'),w=lastView.w,h=lastView.h;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  const g=cv.getContext('2d');
+  g.putImageData(new ImageData(new Uint8ClampedArray(lastView.data),w,h),0,0);
+  const thr=+$('thr').value,B=res.B;
+  for(let by=0;by<res.nby;by++)for(let bx=0;bx<res.nbx;bx++){
+    const i=by*res.nbx+bx,x=bx*B,y=by*B;
+    if(res.na[i]){g.fillStyle='rgba(120,120,120,.45)';g.fillRect(x,y,B,B);
+      g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1;g.beginPath();
+      for(let k=-B;k<B;k+=6){g.moveTo(x+Math.max(0,k),y+Math.max(0,-k));g.lineTo(x+Math.min(B,k+B),y+Math.min(B,B-k));}g.stroke();continue;}
+    const s=res.score[i],a=Math.max(0,Math.min(1,(s-0.05)/0.45))*0.75;
+    if(a>0){g.fillStyle='rgba(215,45,30,'+a.toFixed(3)+')';g.fillRect(x,y,B,B);}
+    if(s>=thr){g.strokeStyle='#ff3b20';g.lineWidth=Math.max(2,w/320);g.strokeRect(x+1,y+1,B-2,B-2);}
+  }
+  if($('showGrid').checked){g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.beginPath();
+    for(let bx=0;bx<=res.nbx;bx++){g.moveTo(bx*B+.5,0);g.lineTo(bx*B+.5,res.nby*B);}
+    for(let by=0;by<=res.nby;by++){g.moveTo(0,by*B+.5);g.lineTo(res.nbx*B,by*B+.5);}g.stroke();}
+  if(sel){g.setLineDash([6,4]);g.strokeStyle='#fff';g.lineWidth=3;g.strokeRect(sel.x0,sel.y0,sel.x1-sel.x0,sel.y1-sel.y0);
+    g.strokeStyle='#000';g.lineWidth=1.5;g.strokeRect(sel.x0,sel.y0,sel.x1-sel.x0,sel.y1-sel.y0);g.setLineDash([]);}
+  const S=summary();
+  if(S.valid===0){setVerdict('warn','判定できるブロックがありません','画像が小さいか、白飛び・黒つぶれが多い状態です。');return;}
+  const ratio=S.flagged/S.valid,pct=Math.round(ratio*100);
+  if(S.flagged===0){
+    setVerdict('ok','改変は検出されませんでした','全 '+S.valid+' ブロックで、埋め込んだ指紋と画像の内容が一致しています。');
+  }else if(ratio>0.6){
+    setVerdict('bad','ほぼ全面で不一致です('+S.flagged+' / '+S.valid+' ブロック)',
+      '埋め込みのない画像、鍵やブロックサイズの違い、リサイズ・トリミング、または強い加工が考えられます。');
+  }else{
+    const b=S.box;
+    setVerdict('bad','改変の疑い:'+S.flagged+' / '+S.valid+' ブロック('+pct+'%)',
+      '疑いのある範囲:x '+b[0]+'〜'+b[2]+' px、y '+b[1]+'〜'+b[3]+' px。赤い枠のブロックが該当します。');
+  }
+}
+
+/* ----- 部分編集 ----- */
+function applyEdit(type,r){
+  if(!base)return;
+  const w=base.w,h=base.h,d=edited;
+  const x0=Math.max(0,Math.min(w,Math.round(r.x0))),x1=Math.max(0,Math.min(w,Math.round(r.x1)));
+  const y0=Math.max(0,Math.min(h,Math.round(r.y0))),y1=Math.max(0,Math.min(h,Math.round(r.y1)));
+  if(x1-x0<4||y1-y0<4)return;
+  const snap=new Uint8ClampedArray(d);
+  if(type==='fill'){
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const j=(y*w+x)*4;d[j]=176;d[j+1]=98;d[j+2]=88;}
+  }else if(type==='blur'){
+    const R=5;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){const j=(y*w+x)*4;
+      for(let c=0;c<3;c++){let s=0,n=0;
+        for(let dy=-R;dy<=R;dy++){const yy=Math.min(h-1,Math.max(0,y+dy));
+          for(let dx=-R;dx<=R;dx++){const xx=Math.min(w-1,Math.max(0,x+dx));s+=snap[(yy*w+xx)*4+c];n++;}}
+        d[j+c]=s/n;}}
+  }else{
+    const rw=x1-x0,rh=y1-y0;
+    let sx=x0-rw-8;if(sx<0)sx=x0+rw+8;if(sx+rw>w)sx=Math.max(0,w-rw);
+    let sy=Math.min(y0,Math.max(0,h-rh));
+    for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){const j=((y0+y)*w+x0+x)*4,k=((sy+y)*w+sx+x)*4;
+      d[j]=snap[k];d[j+1]=snap[k+1];d[j+2]=snap[k+2];}
+  }
+  scheduleVerify(0);
+}
+function randomRect(){
+  const w=base.w,h=base.h,rw=Math.round(w/5),rh=Math.round(h/5);
+  return {x0:0,y0:0,x1:0,y1:0,rw,rh,
+    ...(()=>{const x=Math.round(Math.random()*(w-rw)),y=Math.round(Math.random()*(h-rh));return {x0:x,y0:y,x1:x+rw,y1:y+rh};})()};
+}
+function canvasPoint(ev){
+  const cv=$('cVer'),r=cv.getBoundingClientRect();
+  return {x:(ev.clientX-r.left)*cv.width/r.width,y:(ev.clientY-r.top)*cv.height/r.height};
+}
+
+/* ----- イベント ----- */
+function bindFileBtn(btnId,inputId){
+  $(btnId).addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(inputId).click();}});
+}
+bindFileBtn('fileEncBtn','fileEnc');bindFileBtn('fileVerBtn','fileVer');
+$('fileEnc').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  setStatus($('encStatus'),'読み込み中…');
+  try{orig=await loadFile(f,MAXSIDE);await doEncode();}
+  catch(err){setStatus($('encStatus'),'この画像は読み込めませんでした。PNGまたはJPEGを選んでください。');}
+  e.target.value='';
+});
+$('fileVer').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  try{
+    const img=await loadFile(f,2400);
+    base=img;resetEdits(false);scheduleVerify(0);
+  }catch(err){setVerdict('warn','画像を読み込めませんでした','PNGまたはJPEGを選んでください。');}
+  e.target.value='';
+});
+$('sampleBtn').addEventListener('click',()=>{orig=makeSample();doEncode();});
+$('encBtn').addEventListener('click',doEncode);
+$('saveBtn').addEventListener('click',saveEncoded);
+$('showDiff').addEventListener('change',drawDiff);
+$('useEnc').addEventListener('click',()=>{if(enc){useEncoded();}});
+['vkey','vbs'].forEach(id=>$(id).addEventListener('change',()=>scheduleVerify(0)));
+$('vkey').addEventListener('input',()=>scheduleVerify(300));
+$('thr').addEventListener('input',()=>{syncVals();render();});
+$('showGrid').addEventListener('change',()=>render());
+['br','ct','sat'].forEach(id=>$(id).addEventListener('input',()=>{syncVals();scheduleVerify(150);}));
+$('jpg').addEventListener('change',()=>scheduleVerify(0));
+$('alpha').addEventListener('input',syncVals);
+$('resetEdit').addEventListener('click',()=>resetEdits(true));
+document.querySelectorAll('.seg [data-edit]').forEach(b=>b.addEventListener('click',()=>{
+  editType=b.dataset.edit;document.querySelectorAll('.seg [data-edit]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+$('randEdit').addEventListener('click',()=>{if(base)applyEdit(editType,randomRect());});
+$('dragMode').addEventListener('change',()=>{$('cVer').style.touchAction=$('dragMode').checked?'none':'';$('cVer').style.cursor=$('dragMode').checked?'crosshair':'';
+  $('editHint').textContent=$('dragMode').checked?'画像の上をドラッグして、編集する範囲を指定してください。':'色調補正とJPEG再圧縮は許容され、部分編集は検出されます。';});
+const cv=$('cVer');
+cv.addEventListener('pointerdown',e=>{if(!$('dragMode').checked||!base)return;cv.setPointerCapture(e.pointerId);
+  dragStart=canvasPoint(e);dragNow=dragStart;e.preventDefault();});
+cv.addEventListener('pointermove',e=>{if(!dragStart)return;dragNow=canvasPoint(e);
+  render({x0:Math.min(dragStart.x,dragNow.x),y0:Math.min(dragStart.y,dragNow.y),x1:Math.max(dragStart.x,dragNow.x),y1:Math.max(dragStart.y,dragNow.y)});});
+function endDrag(e){if(!dragStart)return;dragNow=canvasPoint(e);
+  const r={x0:Math.min(dragStart.x,dragNow.x),y0:Math.min(dragStart.y,dragNow.y),x1:Math.max(dragStart.x,dragNow.x),y1:Math.max(dragStart.y,dragNow.y)};
+  dragStart=null;dragNow=null;render();applyEdit(editType,r);}
+cv.addEventListener('pointerup',endDrag);
+cv.addEventListener('pointercancel',()=>{dragStart=null;dragNow=null;render();});
+
+/* ----- 起動:サンプルを埋め込んだ状態で開く ----- */
+syncVals();
+orig=makeSample();
+doEncode();
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+\documentclass[10.5pt,a4paper]{article}
+\usepackage[top=18mm,bottom=18mm,left=20mm,right=20mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Noto Sans CJK JP}[BoldFont={Noto Sans CJK JP Bold}]
+\XeTeXlinebreaklocale "ja"
+\XeTeXlinebreakskip=0pt plus 0.6pt
+\emergencystretch=3em
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{float}
+
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{teal}{HTML}{2A9D8F}
+\definecolor{ltea}{HTML}{DFF3F0}
+\definecolor{lyel}{HTML}{FFF3CD}
+\definecolor{lred}{HTML}{FBE3DC}
+\definecolor{gray}{HTML}{6C757D}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\linespread{1.25}
+\setlist{nosep,leftmargin=1.4em,itemsep=0.35em}
+
+\titleformat{\section}{\Large\bfseries\color{navy}}{\thesection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.5em}
+\titleformat{\subsection}{\large\bfseries\color{teal}}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.3em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[R]{\small\color{gray}\thepage}
+\fancyfoot[L]{\small\color{gray}写真の「AI未使用」をどう証明するか}
+
+\newtcolorbox{key}[1][ltea]{colback=#1,colframe=teal,boxrule=0.6pt,arc=2pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt}
+\newtcolorbox{warn}{colback=lred,colframe=red!70!orange,boxrule=0.6pt,arc=2pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt}
+\newtcolorbox{note}{colback=lyel,colframe=yellow!60!orange!70!black,boxrule=0.6pt,arc=2pt,
+  left=8pt,right=8pt,top=5pt,bottom=5pt}
+
+\newcommand{\fig}[3][1]{\begin{figure}[H]\centering
+  \includegraphics[width=#1\linewidth]{../figs/#2}\\[-0.2em]
+  {\small\color{gray}#3}\end{figure}}
+
+\begin{document}
+
+{\Huge\bfseries\color{navy} 写真の「AI未使用」を\\[0.2em] どう証明するか}\\[0.8em]
+{\large\color{gray} 敵対的サンプルから、カメラ内署名まで\\
+対象:機械学習は初めて、カメラには詳しい理系の方}
+
+\vspace{1em}
+\begin{key}
+撮影時にカメラが署名を作り、人に見えないノイズとして画像に埋め込む。
+後で読み出して照合すれば、\textbf{撮影後に改変されていないか}を確認できる。
+色調補正は許可し、部分改変は検出する。
+\end{key}
+
+\fig[0.85]{fig1_overview.png}{図1 全体像}
+
+%--------------------------------------------------------------
+\section{敵対的サンプル}
+
+\textbf{分類器}は、画像を入れるとラベルの確率を返す関数である。学習では、誤差が減るように内部の重みを動かす。
+
+\textbf{敵対的サンプル}は逆に、重みを固定したまま\textbf{入力の画素}を、誤差が増える向きにわずかに動かす。
+\[
+  x' = x + \varepsilon\,\mathrm{sign}\bigl(\nabla_x L\bigr)
+\]
+$\varepsilon = 2/255$ は8bit画像で2階調で、高感度ノイズ程度かそれ以下だから、人には見えない。それでも分類器の答えは変わる。
+
+\fig{fig3_adversarial.png}{図2 敵対的サンプル(概念図。ノイズは乱数の見本、判定値は例示)}
+
+\begin{itemize}
+  \item 特定のモデルに合わせて作るため、他のモデルには効きにくい。
+  \item JPEG圧縮やリサイズで効果が薄れやすい。
+  \item 用途は、誤認識させる攻撃と、AI編集・学習の妨害(PhotoGuard、Glaze)。
+\end{itemize}
+
+%--------------------------------------------------------------
+\section{電子透かし}
+
+敵対的サンプルは「モデルを間違わせる」ノイズ、電子透かしは「情報を運ぶ」ノイズである。
+学習型(HiDDeN、StegaStamp)は、エンコーダとデコーダの間に、圧縮やリサイズを模す歪み層を挟んで一緒に学習する。
+
+\fig[0.9]{fig5_watermark.png}{図3 学習型の電子透かし}
+
+\begin{table}[H]
+\centering\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\linewidth}{@{}lcccX@{}}
+\toprule
+タイプ & 色調補正 & 圧縮・リサイズ & 部分改変 & 用途 \\
+\midrule
+頑強 & 耐える & 耐える & 耐える & 出所の追跡。改変は検出できない \\
+脆弱 & 壊れる & 壊れる & 壊れる & 厳密な改ざん検出。通常の流通には不向き \\
+半脆弱 & 耐える & 耐える & 壊れる & 理想的だが、境界の設計が難しい \\
+\textbf{提案} & 耐える & 耐える & \textbf{指紋の不一致} & ノイズは頑強に作り、検出は指紋で行う \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%--------------------------------------------------------------
+\section{敵対的サンプルは透かしに向かない}
+
+\begin{itemize}
+  \item \textbf{脆さの向きが違う}:圧縮やリサイズで消え、正規の流通でも検証に落ちる。
+  \item \textbf{偽造できる}:読み出しモデルが公開なら、AI画像に「OK」と読ませる摂動を作れる。
+  \item \textbf{モデル更新で読めなくなる}:摂動は特定モデルに依存する。
+  \item \textbf{ノイズの有無は証明にならない}:AI画像にもノイズは足せる。
+\end{itemize}
+
+\begin{warn}
+\textbf{方針}:信頼の根拠はノイズではなく\textbf{暗号署名}に置く。ノイズは署名を運ぶ役に徹する。
+\end{warn}
+
+%--------------------------------------------------------------
+\section{提案:指紋+署名をノイズに載せる}
+
+\begin{enumerate}[label=\arabic*.]
+  \item 画像から\textbf{指紋}(知覚ハッシュ)を作る。色調補正では変わりにくく、物の追加・削除では変わる特徴を使う。
+  \item 指紋・時刻・機体の鍵IDを、カメラ内の秘密鍵で\textbf{署名}する。
+  \item 署名入りのペイロードを、誤り訂正を付けて\textbf{ノイズとして埋め込む}。
+  \item 検証側は、読み出して公開鍵で署名を確認し、画像の指紋を再計算して照合する。
+\end{enumerate}
+
+\fig[0.92]{fig6_signing.png}{図4 署名と検証の流れ}
+
+\subsection{サーバーを不要にする}
+\begin{itemize}
+  \item ペイロードは、指紋(64〜128bit)、時刻、鍵ID、署名(約512bit)で\textbf{約700bit}。誤り訂正込みで1,500〜2,000bit前後(概算、未検証)。
+  \item 1枚に100bit前後という研究例を、\textbf{タイルに分散}して拡張する。トリミングに備えて冗長に敷く。
+  \item ルート証明書は読み取りアプリに内蔵する。失効情報だけ更新が必要。
+  \item \textbf{UUID+チェックディジットだけは不可}:誰でも作れるため、偽造を防げない。チェックディジットは読み取りミスしか検出できない。
+\end{itemize}
+
+\subsection{改変の場所を示す}
+ブロックごとの指紋を持てば、色調補正では全ブロックが一致し、部分改変では該当ブロックだけが不一致になる。
+ただし容量に載りにくいため、メタデータ側に置くのが現実的である。
+
+\fig[0.95]{fig7_tamper.png}{図5 ブロック単位の指紋照合(概念図)}
+
+%--------------------------------------------------------------
+\section{カメラ内での実装}
+
+信頼の起点が「アプリ」から「カメラ」に移るため、AI画像を正規アプリに通す偽造が大きく減る。
+
+\fig[0.78]{fig8_camera.png}{図6 どこで署名するか}
+
+\begin{itemize}
+  \item 秘密鍵は\textbf{セキュアエレメント}(外に出せない保護領域)に置く。証明書はメーカーが機体ごとに発行する。
+  \item 署名位置は、案A:RAW(厳密)、案B:ISP出力(現実的)。
+  \item スマホは撮影時にHDRやAIノイズ除去が入る。「AI未使用」と言えるのは専用カメラが中心で、スマホは処理内容の記録が現実的。
+  \item \textbf{C2PA}(来歴の標準規格)では、編集ソフトが履歴を引き継いで再署名する。メタデータは剥がされやすく、画像内の透かしから記録を引く仕組みが想定されている。本案のノイズ部分はこれに当たる。
+\end{itemize}
+
+%--------------------------------------------------------------
+\section{課題と限界}
+
+\begin{table}[H]
+\centering\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+課題 & 内容 & 対策 \\
+\midrule
+画面の再撮影 & AI画像をモニターに映して撮ると、署名が付く & モアレ検出、深度・LiDAR、位置・時刻の併記。完全には防げない \\
+鍵の漏えい & 偽造署名が作れる & セキュアエレメント、機体ごとの鍵、証明書の失効 \\
+「AI未使用」の定義 & AIノイズ除去、HDR合成などの線引き & 処理内容を記録する。専用カメラに限定する \\
+現像・編集 & 署名が画素と合わなくなる & 編集ソフトによる再署名(C2PA) \\
+プライバシー & 機体IDで撮影者を追跡できる & 匿名化署名、IDを載せない選択 \\
+再生成での除去 & 拡散モデルを通すとノイズが消える & 検証に失敗するだけ。ただし「証明なし$=$AI」ではない \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{key}
+\textbf{まとめ}\\
+1. 敵対的サンプルは「間違わせるノイズ」、透かしは「情報を運ぶノイズ」で、そのまま流用はできない。\\
+2. 改変の検出は指紋と署名で行い、ノイズは署名を運ぶ。\\
+3. 署名はカメラ内の保護領域で行い、編集履歴はC2PAで連鎖させる。\\
+4. 証明できるのは「AI未使用」そのものではなく、\textbf{「どの機器で撮られ、その後どう編集されたか」}である。
+\end{key}
+
+{\small\color{gray}
+参考:Goodfellow ら(2014)敵対的サンプル/Zhu ら(2018)HiDDeN/Tancik ら(2019〜2020)StegaStamp/Salman ら(2023)PhotoGuard/C2PA 仕様(c2pa.org)。年・名称は目安で、引用前に原典を確認のこと。}
+
+\end{document}

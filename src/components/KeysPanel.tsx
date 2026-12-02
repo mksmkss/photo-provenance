@@ -80,6 +80,12 @@ export default function KeysPanel({ keys, trusted, onCreate, onDelete, onAddTrus
         <div className="row"><button type="button" onClick={addTrusted} disabled={!pubText.trim()}>登録する</button></div>
         {err && <p className="err" role="alert">{err}</p>}
         <ul className="list">
+          {keys.map((k) => (
+            <li key={`own-${k.id}`}>
+              <div className="li-head"><b>{k.name}(自分の鍵)</b> <span className="muted">最初から信頼</span></div>
+              <div className="pubkey"><code>{publicKeyString(k)}</code></div>
+            </li>
+          ))}
           {trusted.map((t) => (
             <li key={t.pub}>
               <div className="li-head"><b>{t.name}</b></div>
@@ -87,7 +93,7 @@ export default function KeysPanel({ keys, trusted, onCreate, onDelete, onAddTrus
               <button type="button" className="danger" onClick={() => onRemoveTrusted(t.pub)}>登録を外す</button>
             </li>
           ))}
-          {trusted.length === 0 && <li className="muted">登録済みの他人の鍵はありません。</li>}
+          {trusted.length === 0 && <li className="muted">他人の鍵はまだ登録されていません。</li>}
         </ul>
       </div>
     </div>

@@ -8,9 +8,9 @@ const errs = [];
 p.on("pageerror", (e) => errs.push(String(e)));
 p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
 await p.goto(url);
-await p.getByPlaceholder("鍵の名前").fill("テスト鍵");
-await p.getByRole("button", { name: "鍵を作る" }).click();
+// 初回は「私の鍵」が自動で作られる(1つだけ)
 await p.getByText("公開鍵をコピー").waitFor();
+console.log("keys:", await p.getByRole("button", { name: "公開鍵をコピー" }).count());
 await p.getByRole("button", { name: "サンプル画像を使う" }).click();
 await p.getByRole("button", { name: "署名して埋め込む" }).click();
 await p.getByText("その場の自己検証").waitFor({ timeout: 60000 });

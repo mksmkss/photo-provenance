@@ -4,7 +4,7 @@ import EmbedPanel from "@/components/EmbedPanel";
 import KeysPanel from "@/components/KeysPanel";
 import VerifyPanel from "@/components/VerifyPanel";
 import { fromB64url, type RGBA, type TrustedKey } from "@/lib/core";
-import { createKey, deleteKey, listKeys, loadTrusted, saveTrusted, toTrustedKeys, type StoredKey, type TrustedEntry } from "@/lib/keys";
+import { createKey, ensureDefaultKey, deleteKey, listKeys, loadTrusted, saveTrusted, toTrustedKeys, type StoredKey, type TrustedEntry } from "@/lib/keys";
 
 export default function Page() {
   const [keys, setKeys] = useState<StoredKey[]>([]);
@@ -16,7 +16,7 @@ export default function Page() {
   useEffect(() => {
     setSecure(typeof crypto !== "undefined" && !!crypto.subtle);
     setTrustedList(loadTrusted());
-    listKeys().then((k) => { setKeys(k); setReady(true); }).catch(() => setReady(true));
+    ensureDefaultKey().then((k) => { setKeys(k); setReady(true); }).catch(() => setReady(true));
   }, []);
 
   const trusted = useMemo<TrustedKey[]>(

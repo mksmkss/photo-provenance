@@ -42,6 +42,18 @@ export async function createKey(name: string): Promise<StoredKey> {
   return k;
 }
 
+// 初回訪問で、鍵が1つも無ければ「私の鍵」を自動で作る(StrictMode の二重実行でも1つだけ)。
+// 秘密鍵は公開リポジトリに含められないので、初期値は「ブラウザ内で自動生成」にしている。
+let ensuring: Promise<StoredKey[]> | null = null;
+export function ensureDefaultKey(): Promise<StoredKey[]> {
+  return (ensuring ??= (async () => {
+    const ks = await listKeys();
+    if (ks.length > 0) return ks;
+    await createKey("私の鍵");
+    return listKeys();
+  })().finally(() => { ensuring = null; }));
+}
+
 export const publicKeyString = (k: { rawPub: Uint8Array }) => b64url(k.rawPub);
 
 export async function parsePublicKey(text: string): Promise<Uint8Array> {
@@ -53,8 +65,12 @@ export async function parsePublicKey(text: string): Promise<Uint8Array> {
 
 const TRUST = "pp.trusted";
 export interface TrustedEntry { name: string; pub: string }
+// 初期値として最初から信頼する公開鍵(配布する人の鍵など)。必要ならここに { name, pub } を足す。
+export const DEFAULT_TRUSTED: TrustedEntry[] = [];
 export function loadTrusted(): TrustedEntry[] {
-  try { return JSON.parse(localStorage.getItem(TRUST) ?? "[]"); } catch { return []; }
+  let saved: TrustedEntry[] = [];
+  try { saved = JSON.parse(localStorage.getItem(TRUST) ?? "[]"); } catch { /* 無視 */ }
+  return [...DEFAULT_TRUSTED.filter((d) => !saved.some((t) => t.pub === d.pub)), ...saved];
 }
 export function saveTrusted(list: TrustedEntry[]) { localStorage.setItem(TRUST, JSON.stringify(list)); }
 export const toTrustedKeys = (list: TrustedEntry[]): TrustedKey[] => list.map((t) => ({ name: t.name, raw: fromB64url(t.pub) }));
